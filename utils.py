@@ -12,11 +12,13 @@ import uuid
 from collections.abc import Callable, Sequence
 from enum import Enum
 from functools import reduce
+import pathlib
 from pathlib import Path
 from typing import TypeVar
 from urllib.parse import urlparse
 
 import comfy.utils
+import execution_context
 import folder_paths
 import numpy as np
 import numpy.typing as npt
@@ -482,13 +484,17 @@ here = Path(__file__).parent.absolute()
 # - Construct the absolute path to the ComfyUI directory
 comfy_dir = Path(folder_paths.base_path)
 models_dir = Path(folder_paths.models_dir)
+#
+#
+# # NOTE: these aren't reliable, better call the getters each time
+# output_dir = Path(folder_paths.output_directory)
+# input_dir = Path(folder_paths.input_directory)
+#
+# styles_dir = comfy_dir / "styles"
 
+def get_styles_dir(context: execution_context.ExecutionContext) -> Path:
+    return pathlib.Path(folder_paths.get_user_directory(context.user_hash), "styles")
 
-# NOTE: these aren't reliable, better call the getters each time
-output_dir = Path(folder_paths.output_directory)
-input_dir = Path(folder_paths.input_directory)
-
-styles_dir = comfy_dir / "styles"
 session_id = str(uuid.uuid4())
 # - Construct the path to the font file
 font_path = here / "data" / "font.ttf"
@@ -842,10 +848,10 @@ def tiles_split(img, tile_size, stride_size):
 # region MODEL Utilities
 
 
-def download_model(model_url: str, destination: str):
+def download_model(exec_context: execution_context.ExecutionContext, model_url: str, destination: str):
     if isinstance(model_url, list):
         for url in model_url:
-            download_model(url, destination)
+            download_model(exec_context, url, destination)
         return
 
     filename = Path(urlparse(model_url).path).name
@@ -882,7 +888,7 @@ def download_model(model_url: str, destination: str):
     response = requests.get(model_url, stream=True)
     total_size = int(response.headers.get("content-length", 0))
 
-    destination_path = get_model_path(destination, filename)
+    destination_path = get_model_path(exec_context, destination, filename)
     destination_path.parent.mkdir(exist_ok=True)
 
     pbar = comfy.utils.ProgressBar(total_size)
@@ -933,11 +939,11 @@ def download_antelopev2():
         raise e
 
 
-def get_model_path(fam, model=None):
+def get_model_path(exec_context: execution_context.ExecutionContext, fam, model=None):
     log.debug(f"Requesting {fam} with model {model}")
     res = None
     if model:
-        res = folder_paths.get_full_path(fam, model)
+        res = folder_paths.get_full_path(exec_context, fam, model)
     else:
         # this one can raise errors...
         with contextlib.suppress(KeyError):

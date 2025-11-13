@@ -1,9 +1,11 @@
+import datetime
 import hashlib
 import json
 import os
 import re
 from pathlib import Path
 
+import execution_context
 import folder_paths
 import numpy as np
 import torch
@@ -34,6 +36,9 @@ class MTB_LoadImageSequence:
             "optional": {
                 "range": ("STRING", {"default": ""}),
             },
+            "hidden": {
+                "context": "EXECUTION_CONTEXT"
+            }
         }
 
     CATEGORY = "mtb/IO"
@@ -51,7 +56,7 @@ class MTB_LoadImageSequence:
         "total_frames",
     )
 
-    def load_image(self, path=None, current_frame=0, range=""):
+    def load_image(self, path=None, current_frame=0, range="", context: execution_context.ExecutionContext=None):
         load_all = current_frame == -1
         total_frames = 1
 
@@ -81,7 +86,7 @@ class MTB_LoadImageSequence:
 
         log.debug(f"Loading image: {path}, {current_frame}")
         resolved_path = resolve_path(path, current_frame)
-        image_path = folder_paths.get_annotated_filepath(resolved_path)
+        image_path = folder_paths.get_annotated_filepath(resolved_path, user_hash=context.user_hash)
         image, mask = img_from_path(image_path)
         return (image, mask, current_frame, total_frames)
 
@@ -125,12 +130,12 @@ class MTB_LoadImageSequence:
         return selected_frames
 
     @staticmethod
-    def IS_CHANGED(path="", current_frame=0, range=""):
+    def IS_CHANGED(path="", current_frame=0, range="", context: execution_context.ExecutionContext=None):
         print(f"Checking if changed: {path}, {current_frame}")
         if range or current_frame == -1:
             resolved_paths = resolve_all_frames(path)
             timestamps = [
-                os.path.getmtime(folder_paths.get_annotated_filepath(p))
+                os.path.getmtime(folder_paths.get_annotated_filepath(p, user_hash=context.user_hash))
                 for p in resolved_paths
             ]
             combined_hash = hashlib.sha256(
@@ -138,7 +143,7 @@ class MTB_LoadImageSequence:
             )
             return combined_hash.hexdigest()
         resolved_path = resolve_path(path, current_frame)
-        image_path = folder_paths.get_annotated_filepath(resolved_path)
+        image_path = folder_paths.get_annotated_filepath(resolved_path, user_hash=context.user_hash)
         if os.path.exists(image_path):
             m = hashlib.sha256()
             with open(image_path, "rb") as f:
@@ -236,7 +241,7 @@ class MTB_SaveImageSequence:
     """
 
     def __init__(self):
-        self.output_dir = folder_paths.get_output_directory()
+        # self.output_dir = folder_paths.get_output_directory()
         self.type = "output"
 
     @classmethod
@@ -250,7 +255,7 @@ class MTB_SaveImageSequence:
                     {"default": 0, "min": 0, "max": 9999999},
                 ),
             },
-            "hidden": {"prompt": "PROMPT", "extra_pnginfo": "EXTRA_PNGINFO"},
+            "hidden": {"prompt": "PROMPT", "extra_pnginfo": "EXTRA_PNGINFO", "context": "EXECUTION_CONTEXT"},
         }
 
     RETURN_TYPES = ()
@@ -267,6 +272,7 @@ class MTB_SaveImageSequence:
         current_frame=0,
         prompt=None,
         extra_pnginfo=None,
+        context: execution_context.ExecutionContext=None,
     ):
         # full_output_folder, filename, counter, subfolder, filename_prefix = folder_paths.get_save_image_path(filename_prefix, self.output_dir, images[0].shape[1], images[0].shape[0])
         # results = list()
@@ -292,7 +298,9 @@ class MTB_SaveImageSequence:
         if len(images) > 1:
             raise ValueError("Can only save one image at a time")
 
-        resolved_path = Path(self.output_dir) / filename_prefix
+        output_dir = folder_paths.get_output_directory(user_hash=context.user_hash)
+        day_folder = datetime.datetime.now().strftime("%Y-%m-%d")
+        resolved_path = Path(output_dir)/ day_folder / filename_prefix
         resolved_path.mkdir(parents=True, exist_ok=True)
 
         resolved_img = (

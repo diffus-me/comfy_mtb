@@ -1,10 +1,12 @@
 import json
+import os
 import subprocess
 import uuid
 from pathlib import Path
 
 import comfy.model_management as model_management
 import comfy.utils
+import execution_context
 import folder_paths
 import numpy as np
 import torch
@@ -357,6 +359,9 @@ class MTB_SaveGif:
                 "resample_filter": (list(PIL_FILTER_MAP.keys()),),
                 "use_ffmpeg": ("BOOLEAN", {"default": False}),
             },
+            "hidden": {
+                "context": "EXECUTION_CONTEXT",
+            }
         }
 
     RETURN_TYPES = ()
@@ -374,6 +379,7 @@ class MTB_SaveGif:
         pingpong=False,
         resample_filter=None,
         use_ffmpeg=False,
+        context: execution_context.ExecutionContext = None,
     ):
         if image.size(0) == 0:
             return ("",)
@@ -390,8 +396,18 @@ class MTB_SaveGif:
 
         ruuid = uuid.uuid4()
         ruuid = ruuid.hex[:10]
-        out_path = f"{folder_paths.output_directory}/{ruuid}.gif"
-
+        # out_path = f"{folder_paths.output_directory}/{ruuid}.gif"
+        output_dir = folder_paths.get_output_directory(user_hash=context.user_hash)
+        full_output_folder, filename, counter, subfolder, filename_prefix = (
+            folder_paths.get_save_image_path(
+                "mtb",
+                output_dir,
+                1024,
+                1024,
+            )
+        )
+        filename = f"{ruuid}.gif"
+        out_path = os.path.join(full_output_folder, filename)
         if use_ffmpeg:
             # Use FFmpeg to create the GIF from PIL images
             command = [
@@ -426,7 +442,7 @@ class MTB_SaveGif:
                 loop=0,
             )
         results = [
-            {"filename": f"{ruuid}.gif", "subfolder": "", "type": "output"}
+            {"filename": filename, "subfolder": subfolder, "type": "output"}
         ]
         return {"ui": {"gif": results}}
 

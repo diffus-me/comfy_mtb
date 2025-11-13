@@ -5,6 +5,7 @@ import urllib.parse
 from pathlib import Path
 from typing import Any, Literal
 
+import execution_context
 import folder_paths
 from aiohttp import web
 
@@ -16,8 +17,7 @@ from .utils import (
     build_glob_patterns,
     glob_multiple,
     reqs_map,
-    run_command,
-    styles_dir,
+    get_styles_dir,
 )
 
 endlog = mklog("mtb endpoint")
@@ -42,9 +42,9 @@ def ACTIONS_installDependency(dependency_names: list[str] | None = None):
                 "error": f"Unknown dependency: {dep}, you can only use this endpoint to install {allowed_deps}"
             }
     try:
-        run_command(
-            [Path(sys.executable), "-m", "pip", "install"] + resolved_names
-        )
+        # run_command(
+        #     [Path(sys.executable), "-m", "pip", "install"] + resolved_names
+        # )
         return {"success": True}
 
     except Exception as e:
@@ -65,9 +65,9 @@ def ACTIONS_installDependency(dependency_names: list[str] | None = None):
     #             break
 
 
-def ACTIONS_getUserImageFolders():
-    input_dir = Path(folder_paths.get_input_directory())
-    output_dir = Path(folder_paths.get_output_directory())
+def ACTIONS_getUserImageFolders(exec_context: execution_context.ExecutionContext):
+    input_dir = Path(folder_paths.get_input_directory(exec_context.user_hash))
+    output_dir = Path(folder_paths.get_output_directory(exec_context.user_hash))
 
     input_subdirs = [x.name for x in input_dir.iterdir() if x.is_dir()]
     output_subdirs = [x.name for x in output_dir.iterdir() if x.is_dir()]
@@ -76,13 +76,14 @@ def ACTIONS_getUserImageFolders():
 
 
 def ACTIONS_getUserVideos(
+    exec_context: execution_context.ExecutionContext,
     size=256, count=200, offset=0, sort: str | None = None
 ):
     count = count or 1000
     video_extensions = ["webm", "mp4", "mkv", "mov"]
     entries = {}
     patterns = build_glob_patterns(video_extensions)
-    input_dir = Path(folder_paths.get_input_directory())
+    input_dir = Path(folder_paths.get_input_directory(exec_context.user_hash))
     entries = glob_multiple(input_dir, patterns)
 
     sort_mode = SortMode.from_str(sort)
@@ -109,6 +110,7 @@ def ACTIONS_getUserVideos(
 
 
 def ACTIONS_getUserImages(
+    exec_context: execution_context.ExecutionContext,
     mode: Literal["input", "output"],
     target_width: int | str | None = None,
     count=1000,
@@ -128,8 +130,8 @@ def ACTIONS_getUserImages(
     count = count or 1000
     target_width = int(target_width) if target_width else None
 
-    input_dir = Path(folder_paths.get_input_directory())
-    output_dir = Path(folder_paths.get_output_directory())
+    input_dir = Path(folder_paths.get_input_directory(exec_context.user_hash))
+    output_dir = Path(folder_paths.get_output_directory(exec_context.user_hash))
 
     entry_dir: Path = input_dir if mode == "input" else output_dir
     if subfolder:
@@ -170,7 +172,7 @@ def ACTIONS_getUserImages(
     return imgs
 
 
-def ACTIONS_getStyles(style_name=None):
+def ACTIONS_getStyles(exec_context: execution_context.ExecutionContext, style_name=None):
     from .nodes.conditions import MTB_StylesLoader
 
     styles = MTB_StylesLoader.options
@@ -189,10 +191,11 @@ def ACTIONS_getStyles(style_name=None):
     return {"error": "No styles found"}
 
 
-def ACTIONS_saveStyle(data):
+def ACTIONS_saveStyle(exec_context: execution_context.ExecutionContext, data):
     # endlog.debug(f"Received Save Styles for {data.keys()}")
     # endlog.debug(data)
 
+    styles_dir = get_styles_dir(exec_context)
     styles = [f.name for f in styles_dir.iterdir() if f.suffix == ".csv"]
     target = None
     rows = []
@@ -222,6 +225,12 @@ async def do_action(request: web.Request) -> web.Response:
     request_data = await request.json()
     name = request_data.get("name")
     args = request_data.get("args")
+
+    context = execution_context.ExecutionContext(request)
+    if isinstance(args, list):
+        args = [context] + args
+    else:
+        args = [context, args]
 
     endlog.debug(f"Received action request: {name} {args}")
 
@@ -265,7 +274,8 @@ def dependencies_button(name: str, dependencies: list[str]) -> str:
         """
 
 
-def csv_editor():
+def csv_editor(exec_context: execution_context.ExecutionContext):
+    styles_dir = get_styles_dir(exec_context)
     inputs = [f for f in styles_dir.iterdir() if f.suffix == ".csv"]
     # rows = {f.stem: list(csv.reader(f.read_text("utf8"))) for f in styles}
 

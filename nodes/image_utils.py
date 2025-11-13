@@ -3,6 +3,8 @@ import os
 
 import numpy as np
 import torch
+
+import execution_context
 from comfy.cli_args import args
 from PIL import Image
 from PIL.PngImagePlugin import PngInfo
@@ -213,7 +215,6 @@ import folder_paths
 
 class MTB_SaveImage:
     def __init__(self):
-        self.output_dir = folder_paths.get_output_directory()
         self.type = "output"
         self.prefix_append = ""
         self.compress_level = 4
@@ -231,7 +232,7 @@ class MTB_SaveImage:
                     },
                 ),
             },
-            "hidden": {"prompt": "PROMPT", "extra_pnginfo": "EXTRA_PNGINFO"},
+            "hidden": {"prompt": "PROMPT", "extra_pnginfo": "EXTRA_PNGINFO", "context": "EXECUTION_CONTEXT"},
         }
 
     RETURN_TYPES = ("IMAGE",)
@@ -251,12 +252,14 @@ class MTB_SaveImage:
         filename_prefix="ComfyUI",
         prompt=None,
         extra_pnginfo=None,
+        context: execution_context.ExecutionContext=None,
     ):
         filename_prefix += self.prefix_append
+        output_dir = folder_paths.get_output_directory(user_hash=context.user_hash)
         full_output_folder, filename, counter, subfolder, filename_prefix = (
             folder_paths.get_save_image_path(
                 filename_prefix,
-                self.output_dir,
+                output_dir,
                 images[0].shape[1],
                 images[0].shape[0],
             )

@@ -2,6 +2,7 @@ import csv
 import shutil
 from pathlib import Path
 
+import execution_context
 import folder_paths
 import torch
 
@@ -257,9 +258,11 @@ class MTB_SmartStep:
 
         return (step, start, end)
 
+def get_styles_path(exec_context: execution_context.ExecutionContext):
+    return Path(folder_paths.get_user_directory(user_hash=exec_context.user_hash)) / "styles"
 
-def install_default_styles(force=False):
-    styles_dir = Path(folder_paths.base_path) / "styles"
+def install_default_styles(exec_context: execution_context.ExecutionContext, force=False):
+    styles_dir = get_styles_path(exec_context)
     styles_dir.mkdir(parents=True, exist_ok=True)
     default_style = here / "styles.csv"
     dest_style = styles_dir / "default.csv"
@@ -277,11 +280,11 @@ class MTB_StylesLoader:
     options = {}
 
     @classmethod
-    def INPUT_TYPES(cls):
+    def INPUT_TYPES(cls, context: execution_context.ExecutionContext):
         if not cls.options:
-            input_dir = Path(folder_paths.base_path) / "styles"
+            input_dir = get_styles_path(context)
             if not input_dir.exists():
-                install_default_styles()
+                install_default_styles(context)
 
             if not (
                 files := [f for f in input_dir.iterdir() if f.suffix == ".csv"]

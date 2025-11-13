@@ -13,6 +13,8 @@ import os
 
 from aiohttp.web_request import Request
 
+import execution_context
+
 # TODO: don't override this if the user has that setup already
 if not os.environ.get("TF_FORCE_GPU_ALLOW_GROWTH"):
     os.environ["TF_FORCE_GPU_ALLOW_GROWTH"] = "true"
@@ -286,12 +288,13 @@ def register_routes():
     @PromptServer.instance.routes.get("/mtb/manage")
     async def manage(request):
         from . import endpoint
+        exec_context = execution_context.ExecutionContext(request)
 
         reload(endpoint)
 
         endlog.debug("Initializing Manager")
         if "text/html" in request.headers.get("Accept", ""):
-            csv_editor = endpoint.csv_editor()
+            csv_editor = endpoint.csv_editor(exec_context)
 
             tabview = endpoint.render_tab_view(Styles=csv_editor)
             return web.Response(
@@ -452,18 +455,19 @@ def register_routes():
     @PromptServer.instance.routes.get("/mtb/view")
     async def view_image(request: Request):
         import folder_paths
+        exec_context = execution_context.ExecutionContext(request)
 
         filename = request.rel_url.query.get("filename")
         if not filename:
             return web.Response(status=404)
 
-        filename, output_dir = folder_paths.annotated_filepath(filename)
+        filename, output_dir = folder_paths.annotated_filepath(filename, user_hash=exec_context.user_hash)
         if filename[0] == "/" or ".." in filename:
             return web.Response(status=400)
 
         if output_dir is None:
             rtype = request.rel_url.query.get("type", "output")
-            output_dir = folder_paths.get_directory_by_type(rtype)
+            output_dir = folder_paths.get_directory_by_type(rtype, user_hash=exec_context.user_hash)
 
         if output_dir is None:
             return web.Response(status=400)

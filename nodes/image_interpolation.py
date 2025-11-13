@@ -8,6 +8,7 @@ import tensorflow as tf
 import torch
 from frame_interpolation.eval import interpolator, util
 
+import execution_context
 from ..errors import ModelNotFound
 from ..log import log
 from ..utils import get_model_path
@@ -20,8 +21,8 @@ class MTB_LoadFilmModel:
     """
 
     @staticmethod
-    def get_models() -> list[Path]:
-        models_paths = get_model_path("FILM").iterdir()
+    def get_models(exec_context: execution_context.ExecutionContext) -> list[Path]:
+        models_paths = get_model_path(exec_context, "FILM").iterdir()
 
         return [x for x in models_paths if x.suffix in [".onnx", ".pth"]]
 
@@ -34,6 +35,9 @@ class MTB_LoadFilmModel:
                     {"default": "Style"},
                 ),
             },
+            "hidden": {
+                "context": "EXECUTION_CONTEXT",
+            }
         }
 
     RETURN_TYPES = ("FILM_MODEL",)
@@ -41,8 +45,8 @@ class MTB_LoadFilmModel:
     CATEGORY = "mtb/frame iterpolation"
     DEPRECATED = True
 
-    def load_model(self, film_model: str):
-        model_path = get_model_path("FILM", film_model)
+    def load_model(self, film_model: str, context: execution_context.ExecutionContext):
+        model_path = get_model_path(context, "FILM", film_model)
         if not model_path or not model_path.exists():
             raise ModelNotFound(f"FILM ({model_path})")
 

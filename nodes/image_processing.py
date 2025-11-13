@@ -4,6 +4,7 @@ import math
 import os
 
 import comfy.utils
+import execution_context
 import folder_paths
 import numpy as np
 import torch
@@ -1177,7 +1178,6 @@ class MTB_SaveImageGrid:
     """Save all the images in the input batch as a grid of images."""
 
     def __init__(self):
-        self.output_dir = folder_paths.get_output_directory()
         self.type = "output"
 
     @classmethod
@@ -1188,7 +1188,7 @@ class MTB_SaveImageGrid:
                 "filename_prefix": ("STRING", {"default": "ComfyUI"}),
                 "save_intermediate": ("BOOLEAN", {"default": False}),
             },
-            "hidden": {"prompt": "PROMPT", "extra_pnginfo": "EXTRA_PNGINFO"},
+            "hidden": {"prompt": "PROMPT", "extra_pnginfo": "EXTRA_PNGINFO", "context": "EXECUTION_CONTEXT"},
         }
 
     RETURN_TYPES = ()
@@ -1230,7 +1230,9 @@ class MTB_SaveImageGrid:
         save_intermediate=False,
         prompt=None,
         extra_pnginfo=None,
+        context: execution_context.ExecutionContext=None,
     ):
+        output_dir = folder_paths.get_output_directory(user_hash=context.user_hash)
         (
             full_output_folder,
             filename,
@@ -1239,7 +1241,7 @@ class MTB_SaveImageGrid:
             filename_prefix,
         ) = folder_paths.get_save_image_path(
             filename_prefix,
-            self.output_dir,
+            output_dir,
             images[0].shape[1],
             images[0].shape[0],
         )

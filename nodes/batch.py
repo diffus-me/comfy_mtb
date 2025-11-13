@@ -6,6 +6,8 @@ from typing import Literal
 
 import comfy.utils
 import cv2
+
+import execution_context
 import folder_paths
 import numpy as np
 import torch
@@ -1434,6 +1436,9 @@ class MTB_BatchFromFolder:
                     },
                 ),
             },
+            "hidden": {
+                "context": "EXECUTION_CONTEXT",
+            }
         }
 
     RETURN_TYPES = ("IMAGE",)
@@ -1449,6 +1454,7 @@ class MTB_BatchFromFolder:
         count: int,
         filter: str,
         passthrough_image=None,
+        context: execution_context.ExecutionContext=None,
     ):
         """Load images from a folder with the specified selection mode."""
         if not enable:
@@ -1464,7 +1470,7 @@ class MTB_BatchFromFolder:
 
         path_obj = Path(folder_path)
         if not path_obj.is_absolute():
-            output_dir = Path(folder_paths.get_output_directory())
+            output_dir = Path(folder_paths.get_output_directory(user_hash=context.user_hash))
             path_obj = output_dir / folder_path
             path_obj = path_obj.resolve()
 

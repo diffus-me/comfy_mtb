@@ -2,6 +2,8 @@ from typing import TYPE_CHECKING, Any, TypedDict
 
 import torch
 import torchaudio
+
+import execution_context
 from comfy.model_management import get_torch_device
 from huggingface_hub import snapshot_download
 
@@ -135,6 +137,9 @@ class MTB_LoadWhisper:
                     },
                 ),
             },
+            "hidden": {
+                "context": "EXECUTION_CONTEXT",
+            }
         }
 
     RETURN_TYPES = ("WHISPER_PIPELINE",)
@@ -142,14 +147,14 @@ class MTB_LoadWhisper:
     CATEGORY = "mtb/audio"
     FUNCTION = "load"
 
-    def load(self, model_size="tiny", download_missing=False):
+    def load(self, model_size="tiny", download_missing=False, context: execution_context.ExecutionContext=None):
         """Load Whisper model and processor."""
         from transformers import (
             WhisperForConditionalGeneration,
             WhisperProcessor,
         )
 
-        whisper_dir = get_model_path("whisper")
+        whisper_dir = get_model_path(context, "whisper")
         tag = f"whisper-{model_size}"
         model_dir = whisper_dir / tag
 

@@ -3,6 +3,8 @@ import os
 import comfy
 import comfy.utils
 import cv2
+
+import execution_context
 import folder_paths
 import numpy as np
 import torch
@@ -20,18 +22,18 @@ class MTB_LoadFaceEnhanceModel:
         pass
 
     @classmethod
-    def get_models_root(cls):
-        fr = get_model_path("face_restore")
+    def get_models_root(cls, exec_context: execution_context.ExecutionContext):
+        fr = get_model_path(exec_context, "face_restore")
         # fr = Path(folder_paths.models_dir) / "face_restore"
         if fr.exists():
             return (fr, None)
 
-        um = get_model_path("upscale_models")
+        um = get_model_path(exec_context, "upscale_models")
         return (fr, um) if um.exists() else (None, None)
 
     @classmethod
-    def get_models(cls):
-        fr_models_path, um_models_path = cls.get_models_root()
+    def get_models(cls, exec_context: execution_context.ExecutionContext):
+        fr_models_path, um_models_path = cls.get_models_root(exec_context)
 
         if fr_models_path is None and um_models_path is None:
             if not hasattr(cls, "_warned"):
@@ -62,16 +64,19 @@ class MTB_LoadFaceEnhanceModel:
         ]
 
     @classmethod
-    def INPUT_TYPES(cls):
+    def INPUT_TYPES(cls, context: execution_context.ExecutionContext):
         return {
             "required": {
                 "model_name": (
-                    [x.name for x in cls.get_models()],
+                    [x.name for x in cls.get_models(context)],
                     {"default": "None"},
                 ),
                 "upscale": ("INT", {"default": 1}),
             },
             "optional": {"bg_upsampler": ("UPSCALE_MODEL", {"default": None})},
+            "hidden": {
+                "context": "EXECUTION_CONTEXT",
+            }
         }
 
     RETURN_TYPES = ("FACEENHANCE_MODEL",)
@@ -80,12 +85,12 @@ class MTB_LoadFaceEnhanceModel:
     CATEGORY = "mtb/facetools"
     DEPRECATED = True
 
-    def load_model(self, model_name, upscale=2, bg_upsampler=None):
+    def load_model(self, model_name, upscale=2, bg_upsampler=None, context: execution_context.ExecutionContext=None):
         from gfpgan import GFPGANer
 
         basic = "RestoreFormer" not in model_name
 
-        fr_root, um_root = self.get_models_root()
+        fr_root, um_root = self.get_models_root(exec_context=context)
 
         if bg_upsampler is not None:
             log.warning(
@@ -183,10 +188,14 @@ class MTB_RestoreFace:
             "optional": {
                 "preserve_alpha": ("BOOLEAN", {"default": True}),
             },
+            "hidden": {
+                "context": "EXECUTION_CONTEXT",
+            }
         }
 
     def do_restore(
         self,
+        context: execution_context.ExecutionContext,
         image: torch.Tensor,
         model,
         aligned,
@@ -220,7 +229,7 @@ class MTB_RestoreFace:
 
         if save_tmp_steps:
             self.save_intermediate_images(
-                cropped_faces, restored_faces, height, width
+                context, cropped_faces, restored_faces, height, width
             )
         output = None
         if restored_img is not None:
@@ -245,9 +254,11 @@ class MTB_RestoreFace:
         weight=0.5,
         save_tmp_steps=True,
         preserve_alpha: bool = False,
+        context: execution_context.ExecutionContext=None,
     ) -> tuple[torch.Tensor]:
         out = [
             self.do_restore(
+                context,
                 image[i],
                 model,
                 aligned,
@@ -255,13 +266,14 @@ class MTB_RestoreFace:
                 weight,
                 save_tmp_steps,
                 preserve_alpha,
+
             )
             for i in range(image.size(0))
         ]
 
         return (torch.cat(out, dim=0),)
 
-    def get_step_image_path(self, step, idx):
+    def get_step_image_path(self, context: execution_context.ExecutionContext, step, idx):
         (
             full_output_folder,
             filename,
@@ -270,26 +282,26 @@ class MTB_RestoreFace:
             _filename_prefix,
         ) = folder_paths.get_save_image_path(
             f"{step}_{idx:03}",
-            folder_paths.temp_directory,
+            folder_paths.get_temp_directory(user_hash=context.user_hash),
         )
         file = f"{filename}_{counter:05}_.png"
 
         return os.path.join(full_output_folder, file)
 
     def save_intermediate_images(
-        self, cropped_faces, restored_faces, height, width
+        self, context: execution_context.ExecutionContext, cropped_faces, restored_faces, height, width
     ):
         for idx, (cropped_face, restored_face) in enumerate(
             zip(cropped_faces, restored_faces, strict=False)
         ):
             face_id = idx + 1
-            file = self.get_step_image_path("cropped_faces", face_id)
+            file = self.get_step_image_path(context, "cropped_faces", face_id)
             cv2.imwrite(file, cropped_face)
 
-            file = self.get_step_image_path("cropped_faces_restored", face_id)
+            file = self.get_step_image_path(context, "cropped_faces_restored", face_id)
             cv2.imwrite(file, restored_face)
 
-            file = self.get_step_image_path("cropped_faces_compare", face_id)
+            file = self.get_step_image_path(context, "cropped_faces_compare", face_id)
 
             # save comparison image
             cmp_img = np.concatenate((cropped_face, restored_face), axis=1)

@@ -8,6 +8,7 @@ import numpy as np
 import torch
 from PIL import Image
 
+import execution_context
 from ..errors import ModelNotFound
 from ..log import NullWriter, mklog
 from ..utils import download_antelopev2, get_model_path, pil2tensor, tensor2pil
@@ -31,6 +32,9 @@ class MTB_LoadFaceAnalysisModel:
                     {"default": "buffalo_l"},
                 ),
             },
+            "hidden": {
+                "context": "EXECUTION_CONTEXT",
+            }
         }
 
     RETURN_TYPES = ("FACE_ANALYSIS_MODEL",)
@@ -38,7 +42,7 @@ class MTB_LoadFaceAnalysisModel:
     CATEGORY = "mtb/facetools"
     DEPRECATED = True
 
-    def load_model(self, faceswap_model: str):
+    def load_model(self, faceswap_model: str, context: execution_context.ExecutionContext):
         import insightface
 
         if faceswap_model == "antelopev2":
@@ -46,7 +50,7 @@ class MTB_LoadFaceAnalysisModel:
 
         face_analyser = insightface.app.FaceAnalysis(
             name=faceswap_model,
-            root=get_model_path("insightface").as_posix(),
+            root=get_model_path(context, "insightface").as_posix(),
         )
         return (face_analyser,)
 
@@ -55,22 +59,25 @@ class MTB_LoadFaceSwapModel:
     """Loads a faceswap model"""
 
     @staticmethod
-    def get_models() -> list[Path]:
-        models_path = get_model_path("insightface")
+    def get_models(exec_context: execution_context.ExecutionContext) -> list[Path]:
+        models_path = get_model_path(exec_context, "insightface")
         if models_path.exists():
             models = models_path.iterdir()
             return [x for x in models if x.suffix in [".onnx", ".pth"]]
         return []
 
     @classmethod
-    def INPUT_TYPES(cls):
+    def INPUT_TYPES(cls, context: execution_context.ExecutionContext):
         return {
             "required": {
                 "faceswap_model": (
-                    [x.name for x in cls.get_models()],
+                    [x.name for x in cls.get_models(exec_context=context)],
                     {"default": "None"},
                 ),
             },
+            "hidden": {
+                "context": "EXECUTION_CONTEXT",
+            }
         }
 
     RETURN_TYPES = ("FACESWAP_MODEL",)
@@ -78,11 +85,11 @@ class MTB_LoadFaceSwapModel:
     CATEGORY = "mtb/facetools"
     DEPRECATED = True
 
-    def load_model(self, faceswap_model: str):
+    def load_model(self, faceswap_model: str, context: execution_context.ExecutionContext):
         import onnxruntime
         from insightface.model_zoo.inswapper import INSwapper
 
-        model_path = get_model_path("insightface", faceswap_model)
+        model_path = get_model_path(context, "insightface", faceswap_model)
         if not model_path or not model_path.exists():
             raise ModelNotFound(f"{faceswap_model} ({model_path})")
 

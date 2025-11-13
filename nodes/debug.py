@@ -3,6 +3,7 @@ import io
 import json
 from pathlib import Path
 
+import execution_context
 import folder_paths
 import torch
 
@@ -200,7 +201,7 @@ class MTB_SaveTensors:
     """
 
     def __init__(self):
-        self.output_dir = folder_paths.get_output_directory()
+        # self.output_dir = folder_paths.get_output_directory()
         self.type = "mtb/debug"
 
     @classmethod
@@ -214,6 +215,9 @@ class MTB_SaveTensors:
                 "mask": ("MASK",),
                 "latent": ("LATENT",),
             },
+            "hidden": {
+                "context": "EXECUTION_CONTEXT",
+            }
         }
 
     FUNCTION = "save"
@@ -227,14 +231,16 @@ class MTB_SaveTensors:
         image: torch.Tensor | None = None,
         mask: torch.Tensor | None = None,
         latent: torch.Tensor | None = None,
+        context: execution_context.ExecutionContext = None
     ):
+        output_dir = folder_paths.get_output_directory(user_hash=context.user_hash)
         (
             full_output_folder,
             filename,
             counter,
             subfolder,
             filename_prefix,
-        ) = folder_paths.get_save_image_path(filename_prefix, self.output_dir)
+        ) = folder_paths.get_save_image_path(filename_prefix, output_dir)
         full_output_folder = Path(full_output_folder)
         if image is not None:
             image_file = f"{filename}_image_{counter:05}.pt"
